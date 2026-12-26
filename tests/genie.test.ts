@@ -1,4 +1,4 @@
-import { historyFor } from '../src/agent/llm.ts';
+import { historyFor } from '../src/agent/llm.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { runTurn } from '../src/agent/genie.js';
 import type { Db } from '../src/db/index.js';
