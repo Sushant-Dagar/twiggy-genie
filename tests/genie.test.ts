@@ -1,3 +1,4 @@
+import { historyFor } from '../src/agent/llm.ts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { runTurn } from '../src/agent/genie.js';
 import type { Db } from '../src/db/index.js';
@@ -85,5 +86,15 @@ describe('Genie', () => {
     const turn = await runTurn({ db, llm: scripted(add('D0001'), fake) }, user, 'a masala dosa');
     expect(turn.reply.match(/Order preview from/g)).toHaveLength(1);
     expect(turn.reply).not.toContain('Nowhere');
+  });
+
+  it('swaps in a placeholder signature for calls another model made', () => {
+    const call = { id: '1', type: 'function' as const, function: { name: 'view_cart', arguments: '{}' }, extra_content: { google: { thought_signature: 'abc' } }, model: 'a' };
+    const messages = [{ role: 'assistant' as const, content: '', tool_calls: [call] }];
+    const same = historyFor('a', messages)[0] as { tool_calls: (typeof call)[] };
+    const other = historyFor('b', messages)[0] as { tool_calls: (typeof call)[] };
+    expect(same.tool_calls[0].extra_content.google.thought_signature).toBe('abc');
+    expect(other.tool_calls[0].extra_content.google.thought_signature).toBe('skip_thought_signature_validator');
+    expect(other.tool_calls[0]).not.toHaveProperty('model');
   });
 });

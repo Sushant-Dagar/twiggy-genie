@@ -5,6 +5,8 @@ export interface ToolCall {
   function: { name: string; arguments: string };
   /** Gemini returns a thought signature here that must be sent back unchanged. */
   extra_content?: unknown;
+  /** Which model made the call, since a signature only means something to that model. */
+  model?: string;
 }
 export type Message =
   | { role: 'system' | 'user'; content: string }
@@ -28,13 +30,32 @@ export interface Completion {
 }
 export type Llm = (messages: Message[], tools: ToolSpec[], onText: (t: string) => void) => Promise<Completion>;
 
+/** Gemini's documented placeholder for history written by a different model. */
+const FOREIGN_SIGNATURE = { google: { thought_signature: 'skip_thought_signature_validator' } };
+
+export function historyFor(model: string, messages: Message[]): Message[] {
+  return messages.map((m) =>
+    m.role === 'assistant' && m.tool_calls
+      ? {
+          ...m,
+          tool_calls: m.tool_calls.map(({ model: author, ...call }) =>
+            author && author !== model ? { ...call, extra_content: FOREIGN_SIGNATURE } : call,
+          ),
+        }
+      : m,
+  );
+}
+
 export function llmConfig() {
   const key = process.env.LLM_API_KEY;
   if (!key) return null;
+  const baseUrl = (process.env.LLM_BASE_URL || 'https://generativelanguage.googleapis.com/v1beta/openai').replace(/\/$/, '');
   return {
     key,
-    baseUrl: (process.env.LLM_BASE_URL || 'https://generativelanguage.googleapis.com/v1beta/openai').replace(/\/$/, ''),
+    baseUrl,
     model: process.env.LLM_MODEL || 'gemini-3.5-flash-lite',
+    // Free daily quotas are per model, so a second model keeps Genie up when the first runs out.
+    fallbackModel: process.env.LLM_FALLBACK_MODEL ?? (baseUrl.includes('googleapis.com') ? 'gemini-3.1-flash-lite' : ''),
   };
 }
 
@@ -43,6 +64,7 @@ export function openAiCompatible(config: NonNullable<ReturnType<typeof llmConfig
   const minInterval = Number(process.env.LLM_MIN_INTERVAL_MS ?? 0);
   const maxAttempts = Number(process.env.LLM_MAX_ATTEMPTS ?? 4);
   let nextSlot = 0;
+  let primaryBlockedUntil = 0;
   return async (messages, tools, onText) => {
     let res: Response;
     let waited = 0;
@@ -50,6 +72,7 @@ export function openAiCompatible(config: NonNullable<ReturnType<typeof llmConfig
       waited += ms;
       await new Promise((r) => setTimeout(r, ms));
     };
+    let model = config.fallbackModel && Date.now() < primaryBlockedUntil ? config.fallbackModel : config.model;
     for (let attempt = 0; ; attempt++) {
       const gap = nextSlot - Date.now();
       if (gap > 0) await sleep(gap);
@@ -57,12 +80,19 @@ export function openAiCompatible(config: NonNullable<ReturnType<typeof llmConfig
       res = await fetch(`${config.baseUrl}/chat/completions`, {
         method: 'POST',
         headers: { 'content-type': 'application/json', authorization: `Bearer ${config.key}` },
-        body: JSON.stringify({ model: config.model, messages, tools, stream: true, stream_options: { include_usage: true }, temperature: 0.2 }),
+        body: JSON.stringify({ model, messages: historyFor(model, messages), tools, stream: true, stream_options: { include_usage: true }, temperature: 0.2 }),
         signal: AbortSignal.timeout(60_000),
       });
       if (res.ok) break;
       // Honour the provider's own delay (header or body), otherwise back off.
       const body = await res.text();
+      if (res.status === 429 && /PerDay/.test(body) && config.fallbackModel && model !== config.fallbackModel) {
+        console.warn(`${model} is out of daily quota; using ${config.fallbackModel}`);
+        primaryBlockedUntil = Date.now() + 60 * 60_000;
+        model = config.fallbackModel;
+        attempt = -1;
+        continue;
+      }
       if (attempt >= maxAttempts || (res.status !== 429 && res.status < 500)) {
         const quota = body.match(/"quotaId":\s*"([^"]+)"/)?.[1];
         throw new Error(`LLM ${res.status}${quota ? ` (${quota})` : ''}: ${body.slice(0, 600)}`);
@@ -102,7 +132,7 @@ export function openAiCompatible(config: NonNullable<ReturnType<typeof llmConfig
         }
       }
     }
-    out.tool_calls = [...calls.values()].map((c, i) => ({ ...c, id: c.id || `call_${Date.now()}_${i}` }));
+    out.tool_calls = [...calls.values()].map((c, i) => ({ ...c, id: c.id || `call_${Date.now()}_${i}`, model }));
     return out;
   };
 }

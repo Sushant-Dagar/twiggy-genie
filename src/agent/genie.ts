@@ -224,7 +224,7 @@ export async function runTurn(
     if (!result.preview && after.items.length && JSON.stringify(after.items) !== JSON.stringify(before.items)) {
       const res = await call('preview_order', limit ? { max_total: limit } : {});
       if (res.ok) result.preview = res.data;
-      else say(`\n\n${res.body.replace(/^\w+: /, '')}`);
+      else say(`\n\nI have not prepared the order. ${res.body.replace(/^\w+: /, '').replace('the user gave', 'you gave')}`);
     }
     if (result.preview) {
       pending = { preview: result.preview, stage: 'first' };
