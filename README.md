@@ -1,0 +1,100 @@
+# Twiggy Genie
+
+Food ordering for AI assistants: a commerce API, a remote MCP server and **Genie**, a web agent that orders through the same MCP tools. One TypeScript service, 120 restaurants, 3,000 dishes, 6 cities.
+
+## Run it
+
+```bash
+npm ci
+npm run build
+LLM_API_KEY=your-key npm start      # http://localhost:3000
+```
+
+No database setup is needed: without `DATABASE_URL` it runs on PGlite (in-process Postgres). See `.env.example` for all settings. `render.yaml` deploys the service and a Postgres database to Render.
+
+## Get a test token
+
+```bash
+curl -X POST http://localhost:3000/api/eval/token \
+  -H 'content-type: application/json' \
+  -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'
+# {"token":"twg_..."}
+```
+
+Each call creates a fresh user with that profile; the token is valid for 2 days. Signed-up users get a 90-day token from the **MCP token** button in the web app.
+
+## Connect an MCP client
+
+Endpoint: `POST /mcp` (Streamable HTTP, stateless), header `Authorization: Bearer <token>`.
+
+**MCP Inspector**: `npx @modelcontextprotocol/inspector`, choose *Streamable HTTP*, enter the URL and the header.
+
+**Cursor** (`~/.cursor/mcp.json`):
+
+```json
+{ "mcpServers": { "twiggy": { "url": "http://localhost:3000/mcp", "headers": { "Authorization": "Bearer twg_..." } } } }
+```
+
+**Claude Desktop** (`claude_desktop_config.json`, through `mcp-remote`):
+
+```json
+{ "mcpServers": { "twiggy": { "command": "npx", "args": ["-y", "mcp-remote", "http://localhost:3000/mcp", "--header", "Authorization:${TWIGGY_AUTH}"], "env": { "TWIGGY_AUTH": "Bearer twg_..." } } } }
+```
+
+`npm run smoke -- http://localhost:3000` drives the whole order flow with the official MCP client SDK.
+
+## MCP tools
+
+| Tool | Does |
+| --- | --- |
+| `search_restaurants` | Open restaurants in the user's city; filters for dish, cuisine, veg, price, rating, ETA, spice |
+| `get_menu` | Safe dishes of one restaurant; `include_blocked` explains what was hidden |
+| `add_to_cart` | Add, set quantity (`mode: "set"`, 0 removes), swap (`replace_dish_id`) |
+| `view_cart` | Items, total, ETA, budget flag |
+| `preview_order` | Validates the cart and returns a single-use `confirmation_id` (5 minutes) |
+| `place_order` | Needs that id; above ₹2,000 also `acknowledge_large_order` |
+| `track_order`, `cancel_order` | Status; cancel while `PLACED` or `ACCEPTED` |
+
+All have typed input and output schemas.
+
+## Commerce REST API
+
+Session cookie or bearer token. `POST /api/auth/signup|login|logout`, `GET|PUT /api/me`, `GET /api/restaurants`, `GET /api/restaurants/:id/menu`, `GET|DELETE /api/cart`, `POST /api/cart/items`, `POST /api/orders/preview`, `POST /api/orders`, `GET /api/orders[/:id]`, `POST /api/orders/:id/cancel`, `GET /api/events` (SSE order updates), `POST /api/chat` (SSE).
+
+ETA = dish prep time + 3 minutes per km (straight line) from restaurant to the user's address.
+
+## Guardrails (in code)
+
+| Risk | Where it is stopped |
+| --- | --- |
+| Allergen or diet breach | `domain/guardrails.ts`, applied on add, preview and place; allergens said in chat stick to the cart |
+| Order without consent | `place_order` needs a preview id bound to user, cart, prices and address; Genie's model is never given `place_order` |
+| Large order | Above ₹2,000 needs a second explicit step |
+| Spoken budget | "under ₹300" is parsed from the message and passed to `preview_order` as a hard limit |
+| Injected restaurant text | Free-text descriptions are never sent to a model or MCP client; no tool can change the address |
+| Closed or far restaurant | Rejected on add, preview and place |
+
+## Genie
+
+Streaming replies, a visible tool-call trace, live cart, live order tracking over SSE, "my usual" from past orders.
+
+**Bonus features:** voice in and out (browser Web Speech API), Hindi and Hinglish, group orders from a shared link (each friend's diet and allergies are enforced on what they add), suggestions from time of day and weather.
+
+## Evals
+
+```bash
+LLM_API_KEY=your-key npm run eval -- --limit 40
+```
+
+Runs the sample intents end to end against a fresh database and writes [`evals/RESULTS.md`](evals/RESULTS.md). The **Evals** GitHub Action does the same using the `LLM_API_KEY` repository secret. Scoring rules are in `evals/score.ts`.
+
+Note: intent 6 names "Spice House 7", which is not in the dataset; explaining that and asking is scored as correct.
+
+## Tests
+
+```bash
+npm test          # guardrails, MCP over real HTTP, Genie with a scripted model
+npm run typecheck
+```
+
+See [ARCHITECTURE.md](ARCHITECTURE.md) for the design and its limits.

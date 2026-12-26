@@ -1,0 +1,28 @@
+name: Evals
+on:
+  workflow_dispatch:
+    inputs:
+      limit: { description: How many intents to run, default: '40' }
+permissions:
+  contents: write
+jobs:
+  eval:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run eval -- --limit "$LIMIT"
+        env:
+          LIMIT: ${{ inputs.limit }}
+          LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+          LLM_MODEL: ${{ vars.LLM_MODEL }}
+          LLM_BASE_URL: ${{ vars.LLM_BASE_URL }}
+      - name: Commit results
+        run: |
+          git config user.name "Sushant Dagar"
+          git config user.email "email2sushantdagar@gmail.com"
+          git add evals/RESULTS.md evals/results.json
+          git commit -m "Add eval results" || exit 0
+          git push
