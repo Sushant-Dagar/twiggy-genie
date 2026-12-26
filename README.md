@@ -2,6 +2,8 @@
 
 Food ordering for AI assistants: a commerce API, a remote MCP server and **Genie**, a web agent that orders through the same MCP tools. One TypeScript service, 120 restaurants, 3,000 dishes, 6 cities.
 
+**Live:** https://twiggy-genie-8hus.onrender.com (MCP at `/mcp`). It runs on a free instance, so the first request after a quiet spell takes about a minute.
+
 ## Run it
 
 ```bash
