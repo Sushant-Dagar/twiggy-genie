@@ -3,6 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       limit: { description: How many intents to run, default: '40' }
+      suite: { description: What to run, type: choice, options: [both, intents, scenarios], default: both }
 permissions:
   contents: write
 jobs:
@@ -13,7 +14,18 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
       - run: npm ci
-      - run: npm run eval -- --limit "$LIMIT"
+      - if: inputs.suite != 'scenarios'
+        run: npm run eval -- --limit "$LIMIT"
+        env:
+          LIMIT: ${{ inputs.limit }}
+          LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+          LLM_MODEL: ${{ vars.LLM_MODEL }}
+          LLM_BASE_URL: ${{ vars.LLM_BASE_URL }}
+          # List price of gemini-3.5-flash-lite, USD per 1M tokens.
+          LLM_PRICE_INPUT: '0.30'
+          LLM_PRICE_OUTPUT: '2.50'
+      - if: inputs.suite != 'intents'
+        run: npm run scenarios
         env:
           LIMIT: ${{ inputs.limit }}
           LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
@@ -26,6 +38,7 @@ jobs:
         run: |
           git config user.name "Sushant Dagar"
           git config user.email "email2sushantdagar@gmail.com"
-          git add evals/RESULTS.md evals/results.json
+          git add evals
           git commit -m "Add eval results" || exit 0
+          git pull --rebase
           git push

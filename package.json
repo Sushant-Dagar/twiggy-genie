@@ -11,7 +11,8 @@
     "build": "vite build",
     "typecheck": "tsc",
     "eval": "tsx evals/run.ts",
-    "smoke": "tsx scripts/mcp-smoke.ts"
+    "smoke": "tsx scripts/mcp-smoke.ts",
+    "scenarios": "tsx evals/scenarios.ts"
   },
   "keywords": [],
   "author": "",
