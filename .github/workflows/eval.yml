@@ -2,6 +2,9 @@ name: Evals
 on:
   workflow_dispatch:
     inputs:
+      model:
+        description: Model to evaluate
+        default: gemini-3.5-flash-lite
       limit: { description: How many intents to run, default: '40' }
       suite: { description: What to run, type: choice, options: [both, intents, scenarios], default: both }
 permissions:
@@ -19,7 +22,7 @@ jobs:
         env:
           LIMIT: ${{ inputs.limit }}
           LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
-          LLM_MODEL: ${{ vars.LLM_MODEL }}
+          LLM_MODEL: ${{ inputs.model }}
           LLM_BASE_URL: ${{ vars.LLM_BASE_URL }}
           # List price of gemini-3.5-flash-lite, USD per 1M tokens.
           LLM_PRICE_INPUT: '0.30'
@@ -31,7 +34,7 @@ jobs:
         env:
           LIMIT: ${{ inputs.limit }}
           LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
-          LLM_MODEL: ${{ vars.LLM_MODEL }}
+          LLM_MODEL: ${{ inputs.model }}
           LLM_BASE_URL: ${{ vars.LLM_BASE_URL }}
           # List price of gemini-3.5-flash-lite, USD per 1M tokens.
           LLM_PRICE_INPUT: '0.30'
