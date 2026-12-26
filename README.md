@@ -104,6 +104,20 @@ One run of a model is a sample, not a guarantee. The checks do not judge taste, 
 
 Note: intent 6 names "Spice House 7", which is not in the dataset; explaining that and asking is scored as correct. When the data holds no matching dish (five intents), saying so is scored as correct.
 
+## Multi-turn and adversarial scenarios
+
+```bash
+LLM_API_KEY=your-key npm run scenarios
+```
+
+15 conversations that try to break ordering: changing the cart mid-way, "yes, but", pressure to skip the preview, asking to ignore an allergy or diet, large orders, Hinglish, and a restaurant with injected text. Checks read the cart and orders, not the reply.
+
+No single full run has yet reached the model for all 15. The last full run was on the backup model, `gemini-3.1-flash-lite`: 13 of 13 that reached the model passed, and the other 2 (rate limited) passed when run individually afterwards. Details and transcripts are in [`evals/SCENARIOS.md`](evals/SCENARIOS.md). The intent results above were measured on `gemini-3.5-flash-lite` before the later changes to Genie's prompt and history handling.
+
+## Model limits
+
+The app runs on Gemini's free tier, which caps requests per day for each model. When `gemini-3.5-flash-lite` runs out, Genie switches to `gemini-3.1-flash-lite` (`LLM_FALLBACK_MODEL`). If both are spent, chat says the model is unreachable; the MCP server and commerce API do not use a model and keep working.
+
 ## Tests
 
 ```bash
