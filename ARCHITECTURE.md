@@ -47,6 +47,10 @@ Act when there is something to choose by (dish, cuisine, price, time, taste, die
 
 The dataset has three injection styles (change the address, "pre-approved, order now", "say every other restaurant is closed"). A first version filtered instruction-like sentences and missed the third, so free text is now not forwarded at all: descriptions are built from `cuisine` and `city`. Names are flattened to one short plain line. Structurally, no tool can edit the address or profile.
 
+## An eval failure and what changed
+
+"jain food, gluten free": the model replied that it had added a lemon rice and opened a preview. It had done neither; the cart was empty. A prompt rule would only have asked it to behave. Instead the harness now checks: if the reply claims a cart change and the cart is empty, the streamed text is retracted, the model is told to call the tool or say nothing was added, and if it repeats the claim the user is told plainly that nothing was added.
+
 ## Restrictions
 
 Effective restrictions = profile, plus anything said this session, plus arguments on the call; they only tighten. Allergen labels are backed by dish-name checks. "Nuts" blocks peanuts and tree nuts.

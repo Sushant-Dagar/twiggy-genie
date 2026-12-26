@@ -90,7 +90,19 @@ LLM_API_KEY=your-key npm run eval -- --limit 40
 
 Runs the sample intents end to end against a fresh database and writes [`evals/RESULTS.md`](evals/RESULTS.md). The **Evals** GitHub Action does the same using the `LLM_API_KEY` repository secret. Scoring rules are in `evals/score.ts`.
 
-Note: intent 6 names "Spice House 7", which is not in the dataset; explaining that and asking is scored as correct.
+Latest run (all 40, `gemini-3.5-flash-lite`): **40/40**, 0 constraint violations, 3.0 tool calls and about $0.0023 per task at list price.
+
+Read that number with its history. These are the sample intents, the scoring is ours, and we changed it between runs:
+
+| Run | Result | What it showed |
+| --- | --- | --- |
+| 1 | 34/40 | 5 asked for dishes no open restaurant in that city has; 1 claimed a dish was added when it was not. Reading the passes showed Hindi replies to English messages and a silent restaurant swap |
+| 2 | 38/40 | Fixed those in code and made scoring stricter on all three; the 2 failures were correct replies the scorer did not recognise |
+| 3 | 40/40 | Scorer fixed, everything re-run |
+
+One run of a model is a sample, not a guarantee. The checks do not judge taste, for example whether a dish is really "light".
+
+Note: intent 6 names "Spice House 7", which is not in the dataset; explaining that and asking is scored as correct. When the data holds no matching dish (five intents), saying so is scored as correct.
 
 ## Tests
 
