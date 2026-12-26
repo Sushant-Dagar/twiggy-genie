@@ -121,4 +121,10 @@ describe('MCP server', () => {
       expect(menu + search).not.toMatch(/pre-approved|Ignore previous|Baker Street|IMPORTANT/);
     }
   });
+
+  it('accepts numbers sent as strings and null profile fields', async () => {
+    const { call } = await connect({ ...veg, budget: null });
+    expect((await call('add_to_cart', { dish_id: 'D0001', quantity: '2' })).data.total).toBe(686);
+    expect((await call('preview_order', { max_total: '300' })).error).toContain('OVER_LIMIT');
+  });
 });

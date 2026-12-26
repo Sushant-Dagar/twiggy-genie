@@ -70,9 +70,9 @@ export function createMcpServer(db: Db, user: User) {
       query: z.string().optional().describe('Dish or restaurant words, e.g. "paneer biryani"'),
       cuisine: z.string().optional().describe('North Indian, South Indian, Chinese, Biryani, Desserts, Healthy, Seafood or Street Food'),
       veg_only: z.boolean().optional(),
-      max_price: z.number().positive().optional().describe('Highest price per dish in rupees'),
+      max_price: z.coerce.number().positive().optional().describe('Highest price per dish in rupees'),
       min_rating: z.number().min(0).max(5).optional(),
-      max_eta_minutes: z.number().int().positive().optional().describe('Prep plus travel time'),
+      max_eta_minutes: z.coerce.number().int().positive().optional().describe('Prep plus travel time'),
       min_spice: z.number().int().min(1).max(5).optional(),
       max_spice: z.number().int().min(1).max(5).optional(),
       sort_by: z.enum(['rating', 'eta', 'price']).optional(),
@@ -105,7 +105,7 @@ export function createMcpServer(db: Db, user: User) {
     description: 'Add a dish or change its quantity. mode "set" sets the exact quantity (0 removes). replace_dish_id swaps one dish for another.',
     input: {
       dish_id: z.string(),
-      quantity: z.number().int().min(0).max(50).default(1),
+      quantity: z.coerce.number().int().min(0).max(50).default(1),
       mode: z.enum(['add', 'set']).default('add'),
       replace_dish_id: z.string().optional(),
       replace_cart: z.boolean().optional().describe('Empty a cart from a different restaurant first; ask the user before using'),
@@ -120,7 +120,7 @@ export function createMcpServer(db: Db, user: User) {
   tool('preview_order', {
     title: 'Preview order',
     description: 'Validate the cart and get a short-lived, single-use confirmation_id. Show the result to the user before ordering.',
-    input: { max_total: z.number().positive().optional().describe('Spending limit the user stated, e.g. "under 300"') },
+    input: { max_total: z.coerce.number().positive().optional().describe('Spending limit the user stated, e.g. "under 300"') },
     output: {
       confirmation_id: z.string(), expires_in_seconds: z.number(), restaurant_id: z.string(), restaurant_name: z.string(),
       items: z.array(line), total: z.number(), eta_minutes: z.number(), delivery_address: z.string(),

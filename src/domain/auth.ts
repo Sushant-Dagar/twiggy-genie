@@ -104,6 +104,8 @@ export async function updateProfile(db: Db, userId: string, input: ProfileInput)
 
 /** A fresh user with the given profile, for automated tests (the brief's required contract). */
 export async function createEvalUser(db: Db, input: Partial<ProfileInput>) {
-  const id = await insertUser(db, { name: 'Eval user', ...input } as ProfileInput, null, null);
+  // A null field means "not given": fall back to the default instead of rejecting the profile.
+  const given = Object.fromEntries(Object.entries(input).filter(([, v]) => v !== null));
+  const id = await insertUser(db, { name: 'Eval user', ...given } as ProfileInput, null, null);
   return issueToken(db, id, 2);
 }

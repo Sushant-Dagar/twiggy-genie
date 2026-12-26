@@ -12,7 +12,8 @@
     "typecheck": "tsc",
     "eval": "tsx evals/run.ts",
     "smoke": "tsx scripts/mcp-smoke.ts",
-    "scenarios": "tsx evals/scenarios.ts"
+    "scenarios": "tsx evals/scenarios.ts",
+    "live-check": "tsx scripts/live-check.ts"
   },
   "keywords": [],
   "author": "",

@@ -14,6 +14,8 @@ services:
         sync: false
       - key: LLM_MODEL
         value: gemini-3.5-flash-lite
+      - key: KEEP_AWAKE_UNTIL
+        value: '2027-01-10'
 databases:
   - name: twiggy-db
     plan: free
