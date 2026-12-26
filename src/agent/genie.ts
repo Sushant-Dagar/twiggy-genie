@@ -41,8 +41,12 @@ const HISTORY_LIMIT = 30;
 const PLACED = 'Order placed';
 const PREVIEW_HEADING = 'Order preview from';
 /** Past previews are left out of what the model reads, so it does not learn to imitate them. */
-const withoutPreview = (m: Message): Message =>
-  m.role === 'assistant' ? { ...m, content: m.content.split(PREVIEW_HEADING)[0].trim() || 'I showed the order preview.' } : m;
+// A reply that was nothing but a preview is dropped: any stand-in text gets copied back to the user.
+const withoutPreview = (m: Message): Message[] => {
+  if (m.role !== 'assistant') return [m];
+  const content = m.content.split(PREVIEW_HEADING)[0].trim();
+  return content || m.tool_calls?.length ? [{ ...m, content }] : [];
+};
 
 function systemPrompt(user: User, usual: string, language: string, limit?: number) {
   return `You are Genie, Twiggy's food ordering assistant.
@@ -52,7 +56,7 @@ Rules:
 - Use the tools for every fact about food, prices and times. Never invent a dish, id or price.
 - Act when the request gives you enough to pick (a dish, cuisine, price, time or taste): choose the best match, add it, then call preview_order. Do not ask permission to search or add.
 - Ask exactly one short question only when you would otherwise be guessing: no idea what food they want, or "it"/"that" could mean several things.
-- You cannot place orders. After preview_order, the app shows the preview and places the order when the user says yes.
+- You cannot place orders. After preview_order, the app shows the preview and places the order when the user says yes. Never write the preview, item list or totals yourself; after preview_order reply with one short plain-text sentence, no markdown.
 - "make it two": add_to_cart with mode "set". Swapping a dish: add_to_cart with replace_dish_id.
 - If the request cannot be met safely (allergen or diet), say so plainly and offer the closest safe alternative without adding it until they agree.
 - For more people or large quantities, add what was asked; the app asks again for large totals.
@@ -174,7 +178,7 @@ export async function runTurn(
     const correction: Message[] = [];
 
     for (let step = 0; step < MAX_STEPS; step++) {
-      const out = await llm([system, ...trim(messages).map(withoutPreview), ...correction], tools, say);
+      const out = await llm([system, ...trim(messages).flatMap(withoutPreview), ...correction], tools, say);
       result.usage.input_tokens += out.usage.input_tokens;
       result.usage.output_tokens += out.usage.output_tokens;
       result.usage.waited_ms += out.usage.waited_ms ?? 0;

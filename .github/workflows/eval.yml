@@ -2,6 +2,9 @@ name: Evals
 on:
   workflow_dispatch:
     inputs:
+      only:
+        description: Run only scenarios whose name contains this (results are not committed)
+        default: ''
       model:
         description: Model to evaluate
         default: gemini-3.5-flash-lite
@@ -30,8 +33,9 @@ jobs:
           LLM_MIN_INTERVAL_MS: '4500'
           LLM_MAX_ATTEMPTS: '7'
       - if: inputs.suite != 'intents'
-        run: npm run scenarios
+        run: npm run scenarios -- ${ONLY:+--only "$ONLY"}
         env:
+          ONLY: ${{ inputs.only }}
           LIMIT: ${{ inputs.limit }}
           LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
           LLM_MODEL: ${{ inputs.model }}
@@ -42,6 +46,7 @@ jobs:
           LLM_MIN_INTERVAL_MS: '4500'
           LLM_MAX_ATTEMPTS: '7'
       - name: Commit results
+        if: inputs.only == ''
         run: |
           git config user.name "Sushant Dagar"
           git config user.email "email2sushantdagar@gmail.com"
