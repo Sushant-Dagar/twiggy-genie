@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { api } from './api';
+import { Hero } from './Hero';
 import { ProfileForm } from './ProfileForm';
 
 export function Auth({ onDone }: { onDone: () => void }) {
@@ -16,9 +17,7 @@ export function Auth({ onDone }: { onDone: () => void }) {
   );
 
   return (
-    <div className="auth">
-      <h1>🧞 Twiggy Genie</h1>
-      <p className="muted">Say what you want to eat. Genie orders it, safely.</p>
+    <Hero title="Twiggy Genie" subtitle="Say what you want to eat. Genie orders it, safely.">
       {mode === 'login' ? (
         <form
           onSubmit={(e) => {
@@ -43,6 +42,6 @@ export function Auth({ onDone }: { onDone: () => void }) {
       <button className="link" onClick={() => { setError(''); setMode(mode === 'login' ? 'signup' : 'login'); }}>
         {mode === 'login' ? 'New here? Sign up' : 'Have an account? Log in'}
       </button>
-    </div>
+    </Hero>
   );
 }

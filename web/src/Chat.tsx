@@ -2,6 +2,17 @@ import { useEffect, useRef, useState } from 'react';
 import { api, streamChat } from './api';
 import type { Order } from './Cart';
 import { canListen, listen, speak } from './voice';
+import GradientText from './reactbits/GradientText';
+import ShinyText from './reactbits/ShinyText';
+import { BRAND } from './Hero';
+import { useDark } from './theme';
+
+const STARTERS = [
+  ['🌶️', 'Something spicy under ₹300 in 30 minutes'],
+  ['🥗', 'A light veg dinner'],
+  ['🍰', 'Surprise me with a dessert'],
+  ['🔁', 'My usual'],
+];
 
 interface Trace { name: string; args: unknown; ok?: boolean; summary?: string }
 interface Msg { from: 'you' | 'genie' | 'status'; text: string; trace: Trace[]; preview?: boolean }
@@ -16,11 +27,13 @@ export function Chat({ updates, onCartChange }: { updates: Order[]; onCartChange
   const [hints, setHints] = useState<{ ideas: string[]; weather: string | null }>({ ideas: [], weather: null });
   const end = useRef<HTMLDivElement>(null);
   const seen = useRef(0);
+  const dark = useDark();
 
   useEffect(() => void api('/suggestions').then(setHints), []);
   useEffect(() => {
     // Some browsers return a promise here, which React would treat as a cleanup function.
-    end.current?.scrollIntoView({ behavior: 'smooth' });
+    // Not on first load: on a phone that would scroll the whole page past the header.
+    if (messages.length) end.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }, [messages]);
   useEffect(() => {
     const fresh = updates.slice(seen.current);
@@ -71,7 +84,17 @@ export function Chat({ updates, onCartChange }: { updates: Order[]; onCartChange
   return (
     <section className="chat">
       <div className="log" aria-live="polite">
-        {messages.length === 0 && <p className="muted center">Try “something spicy under ₹300 in 30 minutes, no peanuts”.</p>}
+        {messages.length === 0 && (
+          <div className="empty">
+            <h2><GradientText colors={BRAND}>What are you craving?</GradientText></h2>
+            <p className="muted">I only add dishes that fit your diet and allergies, and nothing is ordered until you say yes.</p>
+            <div className="starters">
+              {STARTERS.map(([icon, text]) => (
+                <button key={text} onClick={() => void send(text)} disabled={busy}><span aria-hidden="true">{icon}</span> {text}</button>
+              ))}
+            </div>
+          </div>
+        )}
         {messages.map((m, i) => (
           <div key={i} className={`msg ${m.from}`}>
             {m.trace.length > 0 && (
@@ -86,7 +109,9 @@ export function Chat({ updates, onCartChange }: { updates: Order[]; onCartChange
                 ))}
               </details>
             )}
-            <div className="bubble">{m.text || '…'}</div>
+            <div className="bubble">
+              {m.text || <ShinyText text="Genie is thinking…" color={dark ? '#999' : '#777'} shineColor={dark ? '#fff' : '#ff7a3d'} />}
+            </div>
             {m.preview && i === messages.length - 1 && !busy && (
               <div className="row">
                 <button className="primary" onClick={() => void send('yes')}>Yes, place it</button>
@@ -99,7 +124,7 @@ export function Chat({ updates, onCartChange }: { updates: Order[]; onCartChange
       </div>
       <div className="chips">
         {hints.weather && <span className="muted">{hints.weather}</span>}
-        {hints.ideas.map((h) => <button key={h} onClick={() => void send(h)} disabled={busy}>{h}</button>)}
+        {messages.length > 0 && hints.ideas.map((h) => <button key={h} onClick={() => void send(h)} disabled={busy}>{h}</button>)}
       </div>
       <form className="composer" onSubmit={(e) => { e.preventDefault(); void send(input); }}>
         {canListen && <button type="button" onClick={mic} aria-label="Speak">{listening ? '🔴' : '🎤'}</button>}

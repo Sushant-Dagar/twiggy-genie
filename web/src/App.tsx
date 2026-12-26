@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api } from './api';
+import GradientText from './reactbits/GradientText';
+import { BRAND } from './Hero';
 import { Auth } from './Auth';
 import { Chat } from './Chat';
 import { Cart, type CartData, type Order } from './Cart';
@@ -22,6 +24,8 @@ export function App() {
 
   useEffect(() => {
     if (!me) return;
+    // The sign-up form is long; do not carry its scroll position into the app.
+    window.scrollTo(0, 0);
     refresh();
     const events = new EventSource('/api/events');
     events.onmessage = (e) => {
@@ -42,7 +46,7 @@ export function App() {
   return (
     <div className="layout">
       <header>
-        <b>🧞 Genie</b>
+        <b className="brand"><span aria-hidden="true">🧞 </span><GradientText colors={BRAND}>Genie</GradientText></b>
         <span className="muted">
           {me.name} · {me.diet} · {me.allergens.length ? `no ${me.allergens.join(', ')}` : 'no allergies'} · {me.city}
         </span>

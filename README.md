@@ -82,6 +82,8 @@ Streaming replies, a visible tool-call trace, live cart, live order tracking ove
 
 **Bonus features:** voice in and out (browser Web Speech API), Hindi and Hinglish, group orders from a shared link (each friend's diet and allergies are enforced on what they add), suggestions from time of day and weather.
 
+The animated background, gradient and shimmer text and card spotlight come from [React Bits](https://github.com/DavidHDev/react-bits) (MIT + Commons Clause, licence in `web/src/reactbits/LICENSE.md`).
+
 ## Evals
 
 ```bash

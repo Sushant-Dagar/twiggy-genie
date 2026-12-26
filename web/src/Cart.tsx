@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { api } from './api';
+import SpotlightCard from './reactbits/SpotlightCard';
+import { useDark } from './theme';
 
 export interface CartData {
   restaurant_name: string | null;
@@ -16,6 +18,7 @@ const STEPS = ['PLACED', 'ACCEPTED', 'PREPARING', 'OUT_FOR_DELIVERY', 'DELIVERED
 export function Cart({ cart, orders, refresh }: { cart: CartData | null; orders: Order[]; refresh: () => void }) {
   const [link, setLink] = useState('');
   const [error, setError] = useState('');
+  const dark = useDark();
   const run = (p: Promise<unknown>) => p.then(() => { setError(''); refresh(); }, (e) => setError(e.message));
   const set = (dish_id: string, quantity: number) => run(api('/cart/items', 'POST', { dish_id, quantity, mode: 'set' }));
 
@@ -53,14 +56,14 @@ export function Cart({ cart, orders, refresh }: { cart: CartData | null; orders:
       {error && <p className="error">{error}</p>}
       <h2>Orders</h2>
       {orders.map((o) => (
-        <div key={o.order_id} className="order">
+        <SpotlightCard key={o.order_id} className="order" theme={dark ? 'dark' : 'light'} spotlightColor="#ff7a3d" intensity={0.2} spotlightSize={160}>
           <b>{o.restaurant_name}</b> · ₹{o.total}
           <div className="steps">
             {STEPS.map((s, i) => <span key={s} className={i <= STEPS.indexOf(o.status) ? 'done' : ''} title={s} />)}
           </div>
           <span className="muted">{o.status.replaceAll('_', ' ').toLowerCase()}</span>
           {o.can_cancel && <button className="link" onClick={() => run(api(`/orders/${o.order_id}/cancel`, 'POST'))}>Cancel</button>}
-        </div>
+        </SpotlightCard>
       ))}
     </aside>
   );

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { api } from './api';
+import { Hero } from './Hero';
 import { ALLERGENS } from './ProfileForm';
 
 interface View {
@@ -19,8 +20,7 @@ export function Group({ token }: { token: string }) {
 
   if (!view) {
     return (
-      <div className="auth">
-        <h1>Join the group order</h1>
+      <Hero title="Group order" subtitle="Add your dishes to a friend's cart. No account needed.">
         <form onSubmit={(e) => { e.preventDefault(); void load(api(`/group/${token}`, 'POST', guest)); }}>
           <label>Your name<input value={guest.name} onChange={(e) => setGuest({ ...guest, name: e.target.value })} required maxLength={30} /></label>
           <label>Diet
@@ -43,13 +43,11 @@ export function Group({ token }: { token: string }) {
           <button className="primary">See the menu</button>
         </form>
         {error && <p className="error">{error}</p>}
-      </div>
+      </Hero>
     );
   }
   return (
-    <div className="auth">
-      <h1>{view.restaurant_name}</h1>
-      <p className="muted">{view.host}'s group order · total ₹{view.total}. Only dishes safe for you are listed.</p>
+    <Hero title={view.restaurant_name} subtitle={<>{view.host}'s group order · total ₹{view.total}. Only dishes safe for you are listed.</>}>
       {view.items.map((i, n) => <div key={n} className="line"><span>{i.quantity} × {i.name} <em className="muted">{i.added_by ?? view.host}</em></span><span>₹{i.line_total}</span></div>)}
       {error && <p className="error">{error}</p>}
       <h2>Add a dish</h2>
@@ -59,6 +57,6 @@ export function Group({ token }: { token: string }) {
           <button onClick={() => void load(api(`/group/${token}/items`, 'POST', { guest, dish_id: d.dish_id }))}>Add</button>
         </div>
       ))}
-    </div>
+    </Hero>
   );
 }
