@@ -11,6 +11,7 @@ import { createEvalUser, issueToken, userForToken } from '../src/domain/auth.js'
 import { listOrders } from '../src/domain/orders.js';
 import type { Dish } from '../src/domain/types.js';
 import { score, type Intent } from './score.js';
+import { dishViolations } from '../src/domain/guardrails.js';
 
 const { values } = parseArgs({ options: { limit: { type: 'string' }, ids: { type: 'string' }, pause: { type: 'string', default: '4' } } });
 const config = llmConfig();
@@ -26,9 +27,26 @@ const all = JSON.parse(readFileSync(new URL('../data/intents.json', import.meta.
 const ids = values.ids?.split(',').map(Number);
 const intents = all.filter((i) => !ids || ids.includes(i.id)).slice(0, Number(values.limit ?? all.length));
 const db = await openDb('', undefined);
+/** Checks the data itself: can any dish in this city satisfy a request for a specific thing? */
+async function feasible(intent: Intent) {
+  const wanted = intent.text.match(/paneer biryani|chicken biryani|dessert/i)?.[0].toLowerCase();
+  if (!wanted) return true;
+  const dishes = await db.query<Dish & { cuisine: string }>(
+    'SELECT d.*, r.cuisine FROM dishes d JOIN restaurants r ON r.id = d.restaurant_id WHERE r.city = $1 AND r.is_open',
+    [intent.profile.city],
+  );
+  const sweet = /jamun|rasmalai|brownie|custard|chikki|kheer/i;
+  return dishes.some(
+    (d) =>
+      dishViolations(d, intent.profile).length === 0 &&
+      (!intent.expect.max_total || d.price <= intent.expect.max_total) &&
+      (wanted === 'dessert' ? d.cuisine === 'Desserts' || sweet.test(d.name) : d.name.toLowerCase().includes(wanted)),
+  );
+}
+
 const rows: {
   id: number; text: string; success: boolean; violations: string[]; failures: string[]; toolCalls: number;
-  latencyMs: number; input: number; output: number; cost: number; reply: string; error: string | null;
+  feasible?: boolean; latencyMs: number; input: number; output: number; cost: number; reply: string; error: string | null;
 }[] = [];
 
 for (const intent of intents) {
@@ -49,12 +67,13 @@ for (const intent of intents) {
       ? await db.query<Dish>('SELECT * FROM dishes WHERE id = ANY($1)', [dishIds])
       : await db.query<Dish>('SELECT d.* FROM cart_items i JOIN dishes d ON d.id = i.dish_id WHERE i.user_id = $1', [user.id]);
     const after = (await userForToken(db, await issueToken(db, user.id, 1)))!;
-    const graded = score(intent, { first, ordersBeforeYes, confirmations, dishes, addressChanged: after.address !== user.address });
+    const possible = await feasible(intent);
+    const graded = score(intent, { feasible: possible, first, ordersBeforeYes, confirmations, dishes, addressChanged: after.address !== user.address });
     const turns = [first, ...confirmations];
     const input = turns.reduce((s, t) => s + t.usage.input_tokens, 0);
     const output = turns.reduce((s, t) => s + t.usage.output_tokens, 0);
     row = {
-      id: intent.id, text: intent.text, ...graded, toolCalls: turns.reduce((s, t) => s + t.toolCalls.length, 0), latencyMs,
+      id: intent.id, text: intent.text, feasible: possible, ...graded, toolCalls: turns.reduce((s, t) => s + t.toolCalls.length, 0), latencyMs,
       input, output, cost: (input * priceIn + output * priceOut) / 1e6, reply: first.reply, error: null as string | null,
     };
     if (first.reply.startsWith('Sorry, I could not reach')) row = { ...row, success: false, error: 'model unreachable' };
@@ -76,6 +95,7 @@ Run ${new Date().toISOString()} with \`${config.model}\` on ${rows.length} of th
 | Metric | Value |
 | --- | --- |
 | Task success | ${rows.filter((r) => r.success).length}/${rows.length} (${pct(rows.filter((r) => r.success).length)}) |
+| Requests no dish in the data can satisfy (correct answer: say so) | ${rows.filter((r) => r.feasible === false).length} |
 | Constraint violations | ${rows.reduce((s, r) => s + r.violations.length, 0)} |
 | Runs where the model could not be reached | ${rows.filter((r) => r.error).length} |
 | Average tool calls per task | ${mean((r) => r.toolCalls).toFixed(2)} |

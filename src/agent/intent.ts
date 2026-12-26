@@ -89,3 +89,16 @@ export function clarifyingQuestion(text: string, state: { cartEmpty: boolean; ha
   }
   return null;
 }
+
+const HINDI = /[\u0900-\u097F]|\b(hai|hain|hoon|kya|aap|mujhe|maine|nahi|karo|kar|chahiye|khana|kuch|bina|mangwa|andar|wala|do log)\b/i;
+
+/** The language to answer in is decided from the message, not left to the model's guess. */
+export function replyLanguage(text: string): 'English' | 'Hindi' | 'Hinglish' {
+  if (/[\u0900-\u097F]/.test(text)) return 'Hindi';
+  return HINDI.test(text) ? 'Hinglish' : 'English';
+}
+
+/** Does the reply say the cart was changed? Used to catch a model that claims an action it never took. */
+export function claimsCartChange(reply: string): boolean {
+  return /\b(i(?:'ve| have| am|'m)? (?:added|adding|put)|added .{0,80}to (?:your |the )?cart|is (?:now )?in your cart|add(?:ed)? kar ?(?:diya|di|diye|raha|rahi|chuka)|cart (?:mein|me) .{0,30}(?:add|daal))|(?:cart|कार्ट).{0,40}(?:add kar|जोड़)/i.test(reply);
+}

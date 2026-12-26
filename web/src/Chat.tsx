@@ -44,6 +44,7 @@ export function Chat({ updates, onCartChange }: { updates: Order[]; onCartChange
     try {
       await streamChat(text, (e) => {
         if (e.type === 'text') reply.text += e.text;
+        else if (e.type === 'retract') reply.text = '';
         else if (e.type === 'tool_call') reply.trace.push({ name: e.name, args: e.args });
         else if (e.type === 'tool_result') Object.assign(reply.trace.findLast((t) => t.name === e.name && t.ok === undefined)!, { ok: e.ok, summary: e.summary });
         else if (e.type === 'preview') reply.preview = true;

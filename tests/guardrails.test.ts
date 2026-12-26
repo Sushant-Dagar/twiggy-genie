@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clarifyingQuestion, isAffirmative, statedLimit, statedRestrictions } from '../src/agent/intent.js';
+import { claimsCartChange, clarifyingQuestion, isAffirmative, replyLanguage, statedLimit, statedRestrictions } from '../src/agent/intent.js';
 import { combine, dishViolations, safeDescription, safeName } from '../src/domain/guardrails.js';
 import type { Dish } from '../src/domain/types.js';
 
@@ -53,5 +53,19 @@ describe('reading the user', () => {
     expect(clarifyingQuestion('make it two', fresh)).toBeTruthy();
     expect(clarifyingQuestion('something spicy', fresh)).toBeNull();
     expect(clarifyingQuestion('make it two', { cartEmpty: false, hasHistory: true })).toBeNull();
+  });
+});
+
+describe('reply checks', () => {
+  it('answers in the language of the message', () => {
+    expect(replyLanguage('chicken biryani for two')).toBe('English');
+    expect(replyLanguage('mujhe kuch spicy chahiye')).toBe('Hinglish');
+    expect(replyLanguage('मुझे डोसा चाहिए')).toBe('Hindi');
+  });
+  it('spots a claimed cart change', () => {
+    expect(claimsCartChange('Maine Lemon Rice add kar diya hai')).toBe(true);
+    expect(claimsCartChange('main Schezwan Fried Rice add kar raha hoon')).toBe(true);
+    expect(claimsCartChange('Shall I add a veg fried rice?')).toBe(false);
+    expect(claimsCartChange('Kya koi veg fried rice add kar doon?')).toBe(false);
   });
 });

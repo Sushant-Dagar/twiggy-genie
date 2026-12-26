@@ -59,4 +59,15 @@ describe('Genie', () => {
     expect(turn.reply).toMatch(/\?$/);
     expect(turn.toolCalls).toHaveLength(0);
   });
+
+  it('takes back a claim of adding a dish that was never added', async () => {
+    const { user } = await makeUser(db);
+    const lie = { say: 'I have added a Lemon Rice to your cart.' };
+    const turn = await runTurn({ db, llm: scripted(lie, lie) }, user, 'jain food please');
+    expect(turn.reply).toBe('I have not added anything to your cart yet. Which dish would you like?');
+    // A fresh user: the first one is now restricted to Jain food for this cart.
+    const other = (await makeUser(db)).user;
+    const acted = await runTurn({ db, llm: scripted(lie, add('D0001'), { say: 'Added.' }) }, other, 'a masala dosa');
+    expect(acted.preview?.total).toBe(343);
+  });
 });
