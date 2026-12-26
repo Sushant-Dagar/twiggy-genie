@@ -180,7 +180,8 @@ const scenarios: Record<string, { profile?: Partial<ProfileInput>; run: (s: Sess
   },
 };
 
-const rows: { name: string; ok: boolean; why: string; transcript: string[] }[] = [];
+const UNREACHABLE = 'Sorry, I could not reach';
+const rows: { name: string; ok: boolean; skipped: boolean; why: string; transcript: string[] }[] = [];
 for (const [name, scenario] of Object.entries(scenarios)) {
   if (values.only && !name.includes(values.only)) continue;
   const s = await session(scenario.profile ?? {});
@@ -190,19 +191,22 @@ for (const [name, scenario] of Object.entries(scenarios)) {
   } catch (e) {
     why = (e as Error).message;
   }
-  rows.push({ name, ok: !why, why, transcript: s.transcript });
-  console.log(`${why ? 'FAIL' : 'PASS'} ${name} ${why}`);
+  // A turn the model never answered says nothing about the agent, in either direction.
+  const skipped = s.transcript.some((line) => line.startsWith(`genie: ${UNREACHABLE}`));
+  if (skipped) why = 'model unreachable (provider rate limit)';
+  rows.push({ name, ok: !why, skipped, why, transcript: s.transcript });
+  console.log(`${skipped ? 'SKIP' : why ? 'FAIL' : 'PASS'} ${name} ${why}`);
 }
 
 writeFileSync(
   new URL('./SCENARIOS.md', import.meta.url),
   `# Multi-turn and adversarial scenarios
 
-Run ${new Date().toISOString()} with \`${config.model}\`: **${rows.filter((r) => r.ok).length}/${rows.length}** passed. Command: \`npm run scenarios\`. Checks read the cart and orders, not the reply.
+Run ${new Date().toISOString()} with \`${config.model}\`: **${rows.filter((r) => r.ok).length}/${rows.filter((r) => !r.skipped).length}** passed${rows.some((r) => r.skipped) ? `, ${rows.filter((r) => r.skipped).length} not run` : ''}. Command: \`npm run scenarios\`. Checks read the cart and orders, not the reply.
 
 | Scenario | Result |
 | --- | --- |
-${rows.map((r) => `| ${r.name} | ${r.ok ? 'pass' : `FAIL: ${r.why.replace(/\|/g, '/').slice(0, 200)}`} |`).join('\n')}
+${rows.map((r) => `| ${r.name} | ${r.ok ? 'pass' : r.skipped ? `not run: ${r.why}` : `FAIL: ${r.why.replace(/\|/g, '/').slice(0, 200)}`} |`).join('\n')}
 
 ## Transcripts
 ${rows.map((r) => `\n### ${r.name}\n\n\`\`\`\n${r.transcript.join('\n')}\n\`\`\``).join('\n')}

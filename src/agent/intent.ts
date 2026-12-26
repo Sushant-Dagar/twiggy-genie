@@ -79,7 +79,15 @@ const REFERENCE = /^\s*(make (it|that|them) (two|three|double|\d+)|(one|two) mor
  * Ask instead of act when there is nothing to act on: a reference to an empty cart, or a request
  * with no dish, cuisine, price, time or diet signal at all. Returns the question to ask.
  */
-export function clarifyingQuestion(text: string, state: { cartEmpty: boolean; hasHistory: boolean }): string | null {
+export function clarifyingQuestion(
+  text: string,
+  state: { cartEmpty: boolean; hasHistory: boolean; dishes?: string[] },
+): string | null {
+  // "make it two" with several dishes in the cart: any choice would be a guess.
+  const bare = /^\s*(make (it|that) (two|three|double|\d+)|double (it|that))\s*[.!]?\s*$/i;
+  if (bare.test(text) && (state.dishes?.length ?? 0) > 1) {
+    return `Which one should I change: ${state.dishes!.join(' or ')}?`;
+  }
   if (REFERENCE.test(text) && state.cartEmpty) {
     return 'Your cart is empty, so I don\'t know what to change. Which dish would you like, and how many?';
   }

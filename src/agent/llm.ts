@@ -18,6 +18,8 @@ export interface ToolSpec {
 export interface Usage {
   input_tokens: number;
   output_tokens: number;
+  /** Time spent pacing or backing off for rate limits, so latency can be reported without it. */
+  waited_ms?: number;
 }
 export interface Completion {
   content: string;
@@ -37,9 +39,21 @@ export function llmConfig() {
 }
 
 export function openAiCompatible(config: NonNullable<ReturnType<typeof llmConfig>>): Llm {
+  // Free tiers allow only a few requests a minute. Batch runs set these to pace themselves.
+  const minInterval = Number(process.env.LLM_MIN_INTERVAL_MS ?? 0);
+  const maxAttempts = Number(process.env.LLM_MAX_ATTEMPTS ?? 4);
+  let nextSlot = 0;
   return async (messages, tools, onText) => {
     let res: Response;
+    let waited = 0;
+    const sleep = async (ms: number) => {
+      waited += ms;
+      await new Promise((r) => setTimeout(r, ms));
+    };
     for (let attempt = 0; ; attempt++) {
+      const gap = nextSlot - Date.now();
+      if (gap > 0) await sleep(gap);
+      nextSlot = Date.now() + minInterval;
       res = await fetch(`${config.baseUrl}/chat/completions`, {
         method: 'POST',
         headers: { 'content-type': 'application/json', authorization: `Bearer ${config.key}` },
@@ -47,15 +61,17 @@ export function openAiCompatible(config: NonNullable<ReturnType<typeof llmConfig
         signal: AbortSignal.timeout(60_000),
       });
       if (res.ok) break;
-      // Free tiers rate-limit hard: honour Retry-After, otherwise back off.
-      if (attempt >= 4 || (res.status !== 429 && res.status < 500)) {
-        throw new Error(`LLM ${res.status}: ${(await res.text()).slice(0, 300)}`);
+      // Honour the provider's own delay (header or body), otherwise back off.
+      const body = await res.text();
+      if (attempt >= maxAttempts || (res.status !== 429 && res.status < 500)) {
+        const quota = body.match(/"quotaId":\s*"([^"]+)"/)?.[1];
+        throw new Error(`LLM ${res.status}${quota ? ` (${quota})` : ''}: ${body.slice(0, 600)}`);
       }
-      const wait = Number(res.headers.get('retry-after')) || 2 ** attempt * 3;
-      await new Promise((r) => setTimeout(r, Math.min(wait, 60) * 1000));
+      const asked = Number(res.headers.get('retry-after')) || Number(body.match(/"retryDelay":\s*"(\d+)/)?.[1]);
+      await sleep(Math.min(asked || 2 ** attempt * 3, 60) * 1000);
     }
 
-    const out: Completion = { content: '', tool_calls: [], usage: { input_tokens: 0, output_tokens: 0 } };
+    const out: Completion = { content: '', tool_calls: [], usage: { input_tokens: 0, output_tokens: 0, waited_ms: waited } };
     const calls = new Map<number, ToolCall>();
     const decoder = new TextDecoder();
     let buffer = '';
@@ -67,7 +83,7 @@ export function openAiCompatible(config: NonNullable<ReturnType<typeof llmConfig
         const data = raw.trim().replace(/^data:\s*/, '');
         if (!raw.startsWith('data:') || data === '[DONE]') continue;
         const json = JSON.parse(data);
-        if (json.usage) out.usage = { input_tokens: json.usage.prompt_tokens ?? 0, output_tokens: json.usage.completion_tokens ?? 0 };
+        if (json.usage) out.usage = { input_tokens: json.usage.prompt_tokens ?? 0, output_tokens: json.usage.completion_tokens ?? 0, waited_ms: waited };
         const delta = json.choices?.[0]?.delta;
         if (!delta) continue;
         if (delta.content) {

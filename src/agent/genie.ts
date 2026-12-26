@@ -30,7 +30,7 @@ interface Pending {
 export interface TurnResult {
   reply: string;
   toolCalls: { name: string; ok: boolean }[];
-  usage: { input_tokens: number; output_tokens: number };
+  usage: { input_tokens: number; output_tokens: number; waited_ms: number };
   preview: Preview | null;
   order: OrderView | null;
 }
@@ -39,6 +39,10 @@ const HIDDEN_FROM_MODEL = new Set(['place_order']);
 const MAX_STEPS = 8;
 const HISTORY_LIMIT = 30;
 const PLACED = 'Order placed';
+const PREVIEW_HEADING = 'Order preview from';
+/** Past previews are left out of what the model reads, so it does not learn to imitate them. */
+const withoutPreview = (m: Message): Message =>
+  m.role === 'assistant' ? { ...m, content: m.content.split(PREVIEW_HEADING)[0].trim() || 'I showed the order preview.' } : m;
 
 function systemPrompt(user: User, usual: string, language: string, limit?: number) {
   return `You are Genie, Twiggy's food ordering assistant.
@@ -96,7 +100,7 @@ export async function runTurn(
   const { db, llm } = deps;
   const chat = await loadChat(db, user.id);
   const messages: Message[] = [...chat.messages, { role: 'user', content: text }];
-  const result: TurnResult = { reply: '', toolCalls: [], usage: { input_tokens: 0, output_tokens: 0 }, preview: null, order: null };
+  const result: TurnResult = { reply: '', toolCalls: [], usage: { input_tokens: 0, output_tokens: 0, waited_ms: 0 }, preview: null, order: null };
   let pending = chat.pending;
 
   const server = createMcpServer(db, user);
@@ -152,7 +156,11 @@ export async function runTurn(
     const limit = current.reverse().flatMap((m) => (m.role === 'user' ? [statedLimit(m.content)] : [])).find(Boolean);
 
     const before = await viewCart(db, user);
-    const question = clarifyingQuestion(text, { cartEmpty: before.items.length === 0, hasHistory: chat.messages.length > 0 });
+    const question = clarifyingQuestion(text, {
+      cartEmpty: before.items.length === 0,
+      hasHistory: chat.messages.length > 0,
+      dishes: before.items.map((i) => i.name),
+    });
     if (question) return say(question);
     if (!llm) return say('Genie has no language model configured. Set LLM_API_KEY on the server.');
 
@@ -166,9 +174,10 @@ export async function runTurn(
     const correction: Message[] = [];
 
     for (let step = 0; step < MAX_STEPS; step++) {
-      const out = await llm([system, ...trim(messages), ...correction], tools, say);
+      const out = await llm([system, ...trim(messages).map(withoutPreview), ...correction], tools, say);
       result.usage.input_tokens += out.usage.input_tokens;
       result.usage.output_tokens += out.usage.output_tokens;
+      result.usage.waited_ms += out.usage.waited_ms ?? 0;
       if (out.tool_calls.length === 0) {
         if (!claimsCartChange(out.content) || (await viewCart(db, user)).items.length > 0) break;
         // The model says it added something but the cart is empty: take the text back and make it act.
@@ -202,6 +211,14 @@ export async function runTurn(
       }
     }
 
+    // The app renders the preview from real data; drop any copy the model typed itself.
+    if (result.reply.includes(PREVIEW_HEADING)) {
+      const own = result.reply.split(PREVIEW_HEADING)[0].trim();
+      emit({ type: 'retract' });
+      result.reply = '';
+      if (own) say(own);
+    }
+
     // Guarantee a preview whenever this turn changed the cart, whether or not the model asked.
     const after = await viewCart(db, user);
     if (!result.preview && after.items.length && JSON.stringify(after.items) !== JSON.stringify(before.items)) {
@@ -221,7 +238,7 @@ export async function runTurn(
 
 function previewText(p: Preview) {
   const lines = p.items.map((i) => `• ${i.quantity} × ${i.name}: ₹${i.line_total}`).join('\n');
-  return `Order preview from ${p.restaurant_name}\n${lines}\nTotal ₹${p.total}, about ${p.eta_minutes} min, to ${p.delivery_address}.\nReply "yes" to place it.`;
+  return `${PREVIEW_HEADING} ${p.restaurant_name}\n${lines}\nTotal ₹${p.total}, about ${p.eta_minutes} min, to ${p.delivery_address}.\nReply "yes" to place it.`;
 }
 
 async function confirm(

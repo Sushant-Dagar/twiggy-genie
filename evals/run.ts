@@ -56,7 +56,7 @@ for (const intent of intents) {
   let row;
   try {
     const first = await runTurn({ db, llm }, user, intent.text);
-    const latencyMs = Date.now() - started;
+    const latencyMs = Date.now() - started - first.usage.waited_ms;
     const ordersBeforeYes = (await listOrders(db, user)).length;
     const confirmations: TurnResult[] = [];
     while (first.preview && confirmations.length < 2 && !confirmations.at(-1)?.order) {
@@ -103,7 +103,7 @@ Run ${new Date().toISOString()} with \`${config.model}\` on ${rows.length} of th
 | Tokens per task (input / output) | ${Math.round(mean((r) => r.input))} / ${Math.round(mean((r) => r.output))} |
 | Cost per task | ${priceIn || priceOut ? `$${mean((r) => r.cost).toFixed(5)} at $${priceIn}/$${priceOut} per 1M tokens` : 'free tier ($0 billed); set LLM_PRICE_INPUT and LLM_PRICE_OUTPUT for list price'} |
 
-Latency includes any waiting on provider rate limits.
+Latency excludes time spent pacing or backing off for the provider's rate limit.
 
 ## Failures
 ${rows.filter((r) => !r.success).map((r) => `- **#${r.id}** "${r.text}": ${[...r.violations, ...r.failures, r.error].filter(Boolean).join('; ')}`).join('\n') || 'None.'}

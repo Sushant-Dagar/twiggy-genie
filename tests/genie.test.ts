@@ -70,4 +70,20 @@ describe('Genie', () => {
     const acted = await runTurn({ db, llm: scripted(lie, add('D0001'), { say: 'Added.' }) }, other, 'a masala dosa');
     expect(acted.preview?.total).toBe(343);
   });
+
+  it('asks which dish when "make it two" could mean either', async () => {
+    const { user } = await makeUser(db);
+    await runTurn({ db, llm: scripted(add('D0001'), add('D0005'), { say: 'Added both.' }) }, user, 'a masala dosa and an idli sambar');
+    const turn = await runTurn({ db, llm: scripted() }, user, 'make it two');
+    expect(turn.reply).toMatch(/Which one.*\?$/);
+    expect((await viewCart(db, user)).items.map((i) => i.quantity)).toEqual([1, 1]);
+  });
+
+  it('shows one preview even if the model types its own', async () => {
+    const { user } = await makeUser(db);
+    const fake = { say: 'Added. Order preview from Nowhere: Total ₹1' };
+    const turn = await runTurn({ db, llm: scripted(add('D0001'), fake) }, user, 'a masala dosa');
+    expect(turn.reply.match(/Order preview from/g)).toHaveLength(1);
+    expect(turn.reply).not.toContain('Nowhere');
+  });
 });
